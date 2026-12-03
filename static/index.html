@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doc Parse Studio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 3h13l6 6v20H7z' fill='%23fff' stroke='%231a1916' stroke-width='2'/%3E%3Crect x='10' y='14' width='13' height='4' fill='%23f5c518'/%3E%3Cpath d='M10 22h9' stroke='%231a1916' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<style>
+:root{
+  --bg:#f7f6f2; --panel:#ffffff; --ink:#1a1916; --ink2:#4a4842; --muted:#8a877f; --line:#e4e1d9; --soft:#f1efe9;
+  --stage:#2a2926; --stage2:#353430; --accent:#f5c518; --accent-ink:#1a1916; --ok:#2f9e44; --bad:#d9480f;
+  --sans:Geist,ui-sans-serif,system-ui,sans-serif; --mono:"Geist Mono",ui-monospace,Menlo,monospace;
+  /* region types */
+  --c-head:#e8590c; --c-text:#2f9e44; --c-table:#1c7ed6; --c-pic:#ae3ec9; --c-note:#f59f00; --c-furn:#909296;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#161614; --panel:#1d1d1b; --ink:#ecebe6; --ink2:#c4c2bb; --muted:#8a877f; --line:#2f2e2a; --soft:#252522; --stage:#111110; --stage2:#1b1b19}
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font:14px/1.5 var(--sans);color:var(--ink);background:var(--bg);display:flex;flex-direction:column}
+button{font:inherit;color:inherit}
+
+/* top bar */
+.top{display:flex;align-items:center;gap:14px;height:54px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--panel);flex-shrink:0}
+.brand{display:flex;align-items:center;gap:9px;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.brand svg{width:22px;height:22px}
+.sep{width:1px;height:22px;background:var(--line)}
+.doc{color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.doc em{font-style:normal;color:var(--muted)}
+.spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;font:12px var(--mono);color:var(--ink2);background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.pill.ok i{background:var(--ok)} .pill.bad i{background:var(--bad)}
+.pill.busy i{background:var(--accent);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.links a{color:var(--ink2);text-decoration:none;font-size:13px;margin-left:14px}
+.links a:hover{color:var(--ink);text-decoration:underline}
+
+/* layout */
+.main{flex:1;display:grid;grid-template-columns:232px minmax(0,1.05fr) minmax(0,1fr);min-height:0}
+
+/* sidebar */
+.side{border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.upload{margin:14px;display:flex;align-items:center;justify-content:center;gap:8px;height:38px;border-radius:8px;border:0;background:var(--accent);color:var(--accent-ink);font-weight:600;cursor:pointer}
+.upload:hover{filter:brightness(.96)}
+.sidehead{font-size:12px;color:var(--muted);padding:6px 16px}
+.docs{flex:1;overflow:auto;padding:0 8px}
+.docbtn{display:block;width:100%;text-align:left;border:0;background:none;border-radius:7px;padding:8px 10px;cursor:pointer;margin-bottom:2px}
+.docbtn:hover{background:var(--soft)}
+.docbtn.active{background:var(--soft);box-shadow:inset 3px 0 0 var(--accent)}
+.docbtn b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.docbtn small{color:var(--muted);font:11.5px var(--mono)}
+.noDocs{color:var(--muted);font-size:13px;padding:6px 10px}
+.legendBox{border-top:1px solid var(--line);padding:12px 16px 16px}
+.legend{display:grid;grid-template-columns:1fr;gap:5px;font-size:12.5px;color:var(--ink2)}
+.legend span{display:flex;align-items:center;gap:7px}
+.legend span::before{content:"";width:10px;height:10px;border-radius:3px;background:var(--c)}
+
+/* stage */
+.stage{background:var(--stage);position:relative;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:34px 40px 0;min-width:0}
+.page{position:relative;background:#fff;width:min(100%,680px);flex-shrink:0;border-radius:2px;box-shadow:0 10px 40px rgba(0,0,0,.45)}
+.page img{display:block;width:100%;height:auto;border-radius:2px}
+.page.scan::after{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--accent);box-shadow:0 0 18px var(--accent);pointer-events:none;animation:sweep 2.4s ease-in-out infinite alternate}
+@keyframes sweep{to{top:calc(100% - 3px)}}
+@media (prefers-reduced-motion:reduce){.page.scan::after{animation:none;opacity:.6}}
+.box{position:absolute;border:1.5px solid var(--c);border-radius:3px;background:color-mix(in srgb,var(--c) 6%,transparent);opacity:0;transition:opacity .3s,background .15s;cursor:pointer}
+.box.on{opacity:1}
+.box.hot{background:color-mix(in srgb,var(--c) 20%,transparent);z-index:2}
+.tag{position:absolute;left:-1.5px;bottom:100%;margin-bottom:3px;display:flex;gap:5px;align-items:center;font:500 10.5px/1 var(--mono);white-space:nowrap;pointer-events:none;
+  background:var(--c);color:#fff;border-radius:4px;padding:3px 6px}
+.tag b{font-weight:600;opacity:.8}
+.box.small .tag{bottom:auto;top:100%;margin:3px 0 0}
+.box.big .tag{bottom:auto;top:0;left:0;margin:0;border-radius:0 0 4px 0}
+.box.tight .tag{display:none}
+.box.tight.hot .tag{display:flex;z-index:3}
+.drop{margin:auto 0 40px;width:min(100%,560px);aspect-ratio:8.5/11;border:1.5px dashed #5a5853;border-radius:10px;background:var(--stage2);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#a9a69e;cursor:pointer;text-align:center;padding:24px}
+.drop.hover{border-color:var(--accent);background:#3a3832}
+.drop strong{font-size:17px;font-weight:500;color:#f2f1ec}
+.drop .kbd{font:12px var(--mono);color:#8d8a82}
+.drop svg{width:44px;height:44px;margin-bottom:6px}
+.sample{margin-top:14px;border:1px solid #5a5853;background:transparent;color:#f2f1ec;border-radius:999px;padding:7px 16px;cursor:pointer;font-size:13px}
+.sample:hover{border-color:var(--accent);color:var(--accent)}
+.pages{display:flex;flex-direction:column;align-items:center;gap:26px;width:100%;padding-bottom:48px}
+.pgno{position:absolute;right:-34px;top:0;font:12px var(--mono);color:#8d8a82}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:7px;padding:6px 12px;cursor:pointer;font-size:13px}
+.btn.primary{background:var(--ink);color:var(--panel);border-color:var(--ink);font-weight:500}
+.btn:disabled{opacity:.4;cursor:default}
+
+/* output */
+.output{display:flex;flex-direction:column;min-height:0;background:var(--panel);border-left:1px solid var(--line)}
+.outhead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);flex-shrink:0}
+.seg{display:inline-flex;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:2px}
+.seg button{border:0;background:none;padding:5px 12px;border-radius:6px;cursor:pointer;font-size:13px;color:var(--ink2)}
+.seg button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08);font-weight:500}
+.count{font:12px var(--mono);color:var(--muted)}
+.outbody{flex:1;overflow:auto;min-height:0}
+.code{font:12.5px/1.75 var(--mono);color:var(--ink2);padding:12px 0 40px;min-width:max-content}
+.ln{display:grid;grid-template-columns:44px 40px 1fr;align-items:start;padding-right:18px;transition:background .15s}
+.ln .no{color:var(--muted);opacity:.6;text-align:right;padding-right:12px;user-select:none}
+.ln .tx{white-space:pre;color:var(--ink)}
+.ln .tx .k{color:var(--muted)}.ln .tx .s{color:#2b8a3e}.ln .tx .num{color:#1c7ed6}
+.ln.hot{background:color-mix(in srgb,var(--c) 10%,transparent)}
+.badges{display:flex;gap:3px}
+.badge{display:inline-block;min-width:20px;text-align:center;background:var(--c);color:#fff;font:500 10.5px/18px var(--mono);border-radius:4px;padding:0 4px;cursor:pointer}
+.preview{padding:18px 24px 40px;max-width:820px}
+.blk{padding:6px 12px;margin:0 -12px;border-left:3px solid transparent;border-radius:0 6px 6px 0;transition:background .15s;cursor:pointer}
+.blk.hot{border-left-color:var(--c);background:color-mix(in srgb,var(--c) 7%,transparent)}
+.blk :first-child{margin-top:0}.blk :last-child{margin-bottom:0}
+.blk h1,.blk h2,.blk h3{font-weight:600;letter-spacing:-.01em;font-size:19px;margin:8px 0}
+.blk p,.blk li{font-size:14px;line-height:1.6}
+.blk table{border-collapse:collapse;font-size:12.5px;margin:6px 0;display:block;overflow-x:auto}
+.blk th,.blk td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+.blk th{background:var(--soft);font-weight:500}
+.pgsep{font:12px var(--mono);color:var(--muted);margin:22px 0 8px;display:flex;gap:10px;align-items:center}
+.pgsep::after{content:"";flex:1;height:1px;background:var(--line)}
+.code .pgsep{margin:14px 18px 6px 44px}
+
+/* extract */
+.xform{padding:14px 16px;border-bottom:1px solid var(--line);background:var(--soft)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.lbl{font-size:12.5px;color:var(--ink2)}
+select{font:13px var(--sans);border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:var(--panel);color:var(--ink)}
+textarea{width:100%;font:12px/1.5 var(--mono);border:1px solid var(--line);border-radius:7px;padding:10px;background:var(--panel);color:var(--ink);resize:vertical;margin-top:10px}
+details summary{cursor:pointer;margin-top:10px}
+.xhead{display:flex;justify-content:space-between;padding:12px 16px 0;color:var(--muted);font:12px var(--mono)}
+.empty{color:var(--muted);font-size:13.5px;padding:56px 24px;text-align:center}
+.err{color:var(--bad);font:13px var(--mono);white-space:pre-wrap;padding:20px}
+.meta{position:fixed;right:24px;bottom:24px;background:var(--ink);color:var(--panel);font:12px/1.7 var(--mono);padding:12px 14px;min-width:230px;border-radius:10px;display:none;z-index:9;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.meta .h{color:var(--accent);font-size:11px;margin-bottom:4px}
+.meta div span{opacity:.6;display:inline-block;width:86px}
+
+@media (max-width:1100px){ .main{grid-template-columns:200px minmax(0,1fr) minmax(0,1fr)} .links{display:none} }
+@media (max-width:820px){
+  body{height:auto} .main{grid-template-columns:1fr} .side{border-right:0;border-bottom:1px solid var(--line)}
+  .docs{max-height:160px} .legendBox{display:none} .stage{min-height:70vh;padding:24px 16px 0} .output{border-left:0;min-height:70vh}
+  .top{gap:10px} .doc,.sep{display:none}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 3h13l6 6v20H7z" fill="var(--panel)" stroke="currentColor" stroke-width="2"/><path d="M20 3v6h6" fill="none" stroke="currentColor" stroke-width="2"/><rect x="10" y="14" width="13" height="4" fill="var(--accent)"/><path d="M10 22h9" stroke="currentColor" stroke-width="2"/></svg>
+    Doc Parse Studio
+  </div>
+  <span class="sep"></span>
+  <span class="doc" id="docTitle">No document open</span>
+  <span class="spacer"></span>
+  <span class="pill" id="state"><i></i><span>Idle</span></span>
+  <span class="pill" id="models" title="Local models"><i></i><span>Checking models…</span></span>
+  <nav class="links"><a href="/docs" target="_blank">API</a><a href="https://github.com/adnan425/doc-parse-studio" target="_blank" rel="noopener">GitHub</a></nav>
+</header>
+
+<div class="main">
+  <aside class="side">
+    <button class="upload" id="addTab">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 11V3M4.5 6.5 8 3l3.5 3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Upload document
+    </button>
+    <div class="sidehead">Documents</div>
+    <div class="docs" id="tabs"><div class="noDocs">Nothing parsed yet.</div></div>
+    <div class="legendBox"><div class="sidehead" style="padding:0 0 8px">Region types</div><div class="legend" id="legend"></div></div>
+  </aside>
+
+  <section class="stage" id="stage">
+    <label class="drop" id="drop">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 3h13l6 6v20H7z" fill="none" stroke="#8d8a82" stroke-width="1.5"/><rect x="10" y="14" width="13" height="4" fill="#f5c518"/><path d="M10 22h9" stroke="#8d8a82" stroke-width="1.5"/></svg>
+      <strong>Drop a document here</strong>
+      <span>or click to choose a file</span>
+      <span class="kbd">PDF · DOCX · PPTX · XLSX · HTML · PNG · JPG</span>
+      <button class="sample" id="sample" type="button">Try the sample report</button>
+      <input type="file" id="file" hidden multiple accept=".pdf,.docx,.pptx,.xlsx,.html,.md,.png,.jpg,.jpeg,.tiff">
+    </label>
+    <div class="pages" id="pages" style="display:none"></div>
+  </section>
+
+  <section class="output">
+    <div class="outhead">
+      <div class="seg" id="modes">
+        <button data-mode="markdown" class="on">Markdown</button>
+        <button data-mode="preview">Preview</button>
+        <button data-mode="json">JSON</button>
+        <button data-mode="extract">Extract</button>
+      </div>
+      <span class="count" id="regionCount"></span>
+    </div>
+    <div class="outbody" id="outbody"><div class="empty">Upload a document to see its layout, Markdown and extracted fields.</div></div>
+  </section>
+</div>
+<div class="meta" id="meta"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const TYPES = {
+  title:["--c-head","Title"], section_header:["--c-head","Heading"],
+  text:["--c-text","Text"], paragraph:["--c-text","Text"], list_item:["--c-text","List"],
+  table:["--c-table","Table"], key_value:["--c-table","Form"], picture:["--c-pic","Picture"], chart:["--c-pic","Chart"],
+  caption:["--c-note","Caption"], footnote:["--c-note","Footnote"], formula:["--c-note","Formula"],
+  page_header:["--c-furn","Header"], page_footer:["--c-furn","Footer"],
+};
+const typeOf = l => TYPES[l] || ["--c-text", l.replace(/_/g," ")];
+const colorOf = l => `var(${typeOf(l)[0]})`;
+$("legend").innerHTML = [["--c-head","Heading"],["--c-text","Text / list"],["--c-table","Table / form"],["--c-pic","Picture / chart"],["--c-note","Caption"],["--c-furn","Header / footer"]]
+  .map(([c,n]) => `<span style="--c:var(${c})">${n}</span>`).join("");
+
+const S = {type:"string"}, N = {type:"number"};
+const PRESETS = {
+  invoice:{label:"Invoice",schema:{type:"object",properties:{invoice_number:S,vendor:S,customer:S,invoice_date:S,due_date:S,
+    line_items:{type:"array",items:{type:"object",properties:{description:S,quantity:N,unit_price:N,amount:N},required:["description","amount"]}},
+    subtotal:N,tax:N,total:N,currency:S},required:["vendor","total"]},instructions:""},
+  quote:{label:"Motor insurance quote",schema:{type:"object",properties:{
+    document_type:{type:"string",enum:["motor_fleet_quote","other_insurance_quote","other"]},
+    insurer:{type:"string",description:"Insurance company issuing the quote (letterhead, signature, email domain). Not the insured or a broker."},
+    insured:{type:"string",description:"Company being quoted"},
+    quote_date:S,validity:S,repair_type:{type:"string",description:"agency / non-agency / both"},
+    vehicle_rates:{type:"array",items:{type:"object",properties:{vehicle_category:S,rate_percent:N,minimum_premium:N},
+      required:["vehicle_category","rate_percent","minimum_premium"]}},
+    vat_included_in_rates:{type:"boolean"},
+    deductibles:{type:"array",items:{type:"object",properties:{applies_to:S,amount:S},required:["applies_to","amount"]}},
+    additional_excess:{type:"array",items:S},
+    per_vehicle_addons:{type:"array",items:{type:"object",properties:{cover:S,price:S},required:["cover","price"]}},
+    max_vehicle_age_years:N,max_vehicle_value:N,natural_perils_covered:{type:"boolean"},key_exclusions:{type:"array",items:S}},
+    required:["document_type","insurer","insured","vehicle_rates"]},
+    instructions:"This is a fleet motor insurance quotation. Quotes are often rate-based: a % of each vehicle's value with a minimum premium per vehicle; there may be no total premium. Copy numbers exactly as written; do not invent values that are not stated. Give company names in clean English; ignore OCR noise from logos. If the document is not a motor insurance quotation, set document_type to other and leave the motor fields null."},
+  custom:{label:"Custom schema",schema:{type:"object",properties:{field_name:{type:"string",description:"what to pull out"}}},instructions:""}
+};
+
+const docs = [];
+let active = null, mode = "markdown";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const num = id => +id + 1;   // regions are shown 1-based
+
+/* ---------- documents & upload ---------- */
+function renderTabs(){
+  const list = $("tabs");
+  if (!docs.length){ list.innerHTML = `<div class="noDocs">Nothing parsed yet.</div>`; return; }
+  list.innerHTML = "";
+  [...docs].reverse().forEach(d => {
+    const b = document.createElement("button");
+    b.className = "docbtn" + (d === active ? " active" : "");
+    const n = d.data?.pages.length || 0;
+    const info = d.status === "error" ? "failed"
+      : d.status !== "done" ? (n ? `reading · ${d.parsed}/${n} pages` : "uploading…")
+      : `${n} ${n === 1 ? "page" : "pages"} · ${d.data.regions.length} regions`;
+    b.innerHTML = `<b>${esc(d.file.name)}</b><small>${info}</small>`;
+    b.title = d.file.name; b.onclick = () => select(d);
+    list.appendChild(b);
+  });
+}
+$("addTab").onclick = () => $("file").click();
+async function trySample(){
+  const r = await fetch("/examples/sample-report.pdf");
+  if (r.ok) add(new File([await r.blob()], "sample-report.pdf", {type:"application/pdf"}));
+}
+$("sample").onclick = e => { e.preventDefault(); e.stopPropagation(); trySample(); };
+const params = new URLSearchParams(location.search);
+if (params.has("sample")) trySample();
+if (["markdown","preview","json","extract"].includes(params.get("view"))) setTimeout(() => setMode(params.get("view")));
+const drop = $("drop"), stage = $("stage");
+["dragenter","dragover"].forEach(e => stage.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add("hover"); }));
+["dragleave","drop"].forEach(e => stage.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove("hover"); }));
+stage.addEventListener("drop", ev => [...ev.dataTransfer.files].forEach(add));
+$("file").onchange = e => { [...e.target.files].forEach(add); e.target.value = ""; };
+
+/* Upload and read the NDJSON stream: page images first, then each page's
+   regions as soon as it is parsed, then late updates (charts -> tables). */
+async function add(file){
+  const d = {file, status:"uploading", data:null, error:null, preset:"invoice", x:null, parsed:0, started:performance.now()};
+  docs.push(d); select(d);
+  const fd = new FormData(); fd.append("file", file);
+  const ensurePage = no => {
+    let p = d.data.pages.find(x => x.page === no);
+    if (!p){ p = {page:no}; d.data.pages.push(p); d.data.pages.sort((a, b) => a.page - b.page); }
+    return p;
+  };
+  const changed = () => {
+    if (d === active){ drawPages(); header(); if (mode !== "extract" || d.status !== "parsing") renderOutput(); }
+    renderTabs();
+  };
+  try{
+    const r = await fetch("/layout/stream", {method:"POST", body:fd});
+    if (!r.ok){ const j = await r.json().catch(() => ({})); throw new Error(j.detail || r.statusText); }
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = "";
+    for (;;){
+      const {value, done} = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, {stream:true});
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0){
+        const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        if (!line.trim()) continue;
+        const e = JSON.parse(line);
+        if (e.type === "start"){ d.data = {filename:e.filename, pages:e.pages, regions:[], seconds:null}; d.status = "parsing"; }
+        else if (e.type === "image"){ ensurePage(e.page).image = e.image; }
+        else if (e.type === "regions"){ ensurePage(e.page); d.data.regions.push(...e.regions); d.parsed++; }
+        else if (e.type === "update"){ e.regions.forEach(u => { d.data.regions[u.id] = u; }); }
+        else if (e.type === "done"){ d.data.seconds = e.seconds; d.data.cached = e.cached; d.data.markdown = e.markdown; d.status = "done"; }
+        else if (e.type === "error") throw new Error(e.detail);
+        changed();
+      }
+    }
+    if (d.status !== "done") throw new Error("Connection closed before parsing finished");
+  }catch(e){ d.error = e.message; d.status = "error"; changed(); }
+}
+function select(d){ active = d; renderTabs(); render(); }
+
+/* ---------- header ---------- */
+function setPill(el, cls, text){ el.className = "pill " + cls; el.querySelector("span").textContent = text; }
+function header(){
+  const d = active, n = d?.data?.pages.length || 0;
+  $("docTitle").innerHTML = d ? `${esc(d.file.name)}${n ? ` <em>· ${n} ${n === 1 ? "page" : "pages"}</em>` : ""}` : "No document open";
+  if (!d) setPill($("state"), "", "Idle");
+  else if (d.status === "error") setPill($("state"), "bad", "Failed");
+  else if (d.status === "uploading") setPill($("state"), "busy", "Uploading…");
+  else if (d.status === "parsing") setPill($("state"), "busy", n && d.parsed >= n ? "Reading charts…" : `Reading page ${Math.min(d.parsed + 1, n || 1)} of ${n || 1}…`);
+  else setPill($("state"), "ok", `Parsed in ${d.data.seconds}s${d.data.cached ? " · cached" : ""}`);
+  const c = d?.data?.regions.length || 0;
+  $("regionCount").textContent = d?.data ? `${c} ${c === 1 ? "region" : "regions"}` : "";
+}
+
+/* ---------- pages (all stacked, scrollable) ---------- */
+function render(){
+  header();
+  const d = active;
+  if (!d || !d.data || d.status === "error" && !d.data.regions.length){
+    showDrop(!d ? null : d.status === "error" ? "Parse failed" : `Uploading ${d.file.name}…`, d?.status === "error" ? d.error : undefined);
+  } else drawPages();
+  stage.scrollTop = 0;
+  renderOutput();
+}
+function drawPages(){
+  const d = active, host = $("pages");
+  const withImg = d.data.pages.filter(p => p.image);
+  if (!withImg.length){
+    showDrop(d.file.name, d.status === "done" ? "No page preview for this file type — see the output on the right." : "Layout models are reading the document…");
+    return;
+  }
+  drop.style.display = "none"; host.style.display = "";
+  withImg.forEach(pg => {
+    let el = host.querySelector(`.page[data-page="${pg.page}"]`);
+    if (!el){
+      el = document.createElement("div"); el.className = "page"; el.dataset.page = pg.page;
+      el.innerHTML = `<img alt="Page ${pg.page}"><div class="boxes"></div><span class="pgno">${pg.page}</span>`;
+      el.querySelector("img").src = pg.image;
+      const next = [...host.children].find(c => +c.dataset.page > pg.page);
+      host.insertBefore(el, next || null);
+    }
+    const regs = d.data.regions.filter(r => r.page === pg.page);
+    // The page being read right now shows a scan line.
+    const reading = d.status === "parsing" && !regs.length && pg.page === Math.min(...d.data.pages.filter(p => !d.data.regions.some(r => r.page === p.page)).map(p => p.page));
+    el.classList.toggle("scan", reading);
+    const boxes = el.querySelector(".boxes");
+    if (boxes.dataset.sig === sig(regs)) return;
+    boxes.dataset.sig = sig(regs); boxes.innerHTML = "";
+    regs.forEach(r => {
+      const [l,t,rr,bb] = r.bbox, b = document.createElement("div");
+      // Short lines get their label on hover only, so labels don't stack over the text.
+      b.className = "box" + (t < .03 ? " small" : "") + ((bb - t) < .035 ? " tight" : "") + ((bb - t) > .1 ? " big" : "");
+      b.dataset.r = r.id; b.style.setProperty("--c", colorOf(r.label));
+      Object.assign(b.style, {left:`${l*100}%`, top:`${t*100}%`, width:`${(rr-l)*100}%`, height:`${(bb-t)*100}%`});
+      b.innerHTML = `<span class="tag"><b>${num(r.id)}</b>${typeOf(r.label)[1]}</span>`;
+      b.onmouseenter = () => hot([r.id], true); b.onmouseleave = () => hot([r.id], false);
+      b.onclick = () => document.querySelector(`.outbody [data-r="${r.id}"]`)?.scrollIntoView({block:"center", behavior:"smooth"});
+      boxes.appendChild(b);
+      requestAnimationFrame(() => b.classList.add("on"));
+    });
+  });
+  [...host.children].forEach(c => { if (!withImg.some(p => p.page === +c.dataset.page)) c.remove(); });
+}
+const sig = regs => regs.map(r => r.id + r.label).join(",");
+function showDrop(msg, sub){
+  $("pages").style.display = "none"; $("pages").innerHTML = ""; drop.style.display = "";
+  drop.querySelector("strong").textContent = msg || "Drop a document here";
+  $("sample").style.display = msg ? "none" : "";
+  drop.querySelector("span").textContent = sub ?? (msg ? "Layout models are reading the pages" : "or click to choose a file");
+}
+
+function hot(ids, on){
+  ids.forEach(id => document.querySelectorAll(`[data-r="${id}"], [data-cite~="${id}"]`).forEach(el => el.classList.toggle("hot", on)));
+}
+function focusRegion(id){
+  document.querySelector(`.box[data-r="${id}"]`)?.scrollIntoView({block:"center", behavior:"smooth"});
+  hot([id], true); setTimeout(() => hot([id], false), 1400);
+}
+
+/* ---------- output ---------- */
+document.querySelectorAll("#modes button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+function setMode(m){
+  mode = m; document.querySelectorAll("#modes button").forEach(b => b.classList.toggle("on", b.dataset.mode === m));
+  renderOutput();
+}
+
+function linesHTML(rows){   // rows: [{text, r?, html?, cites?, sep?}]
+  let n = 0;
+  return `<div class="code">` + rows.map(row => {
+    if (row.sep) return `<div class="pgsep">${row.sep}</div>`;
+    n++;
+    const ids = row.cites || (row.r !== undefined && row.first ? [row.r] : []);
+    const c = row.r !== undefined ? ` data-r="${row.r}" style="--c:${colorOf(active.data.regions[row.r].label)}"` : "";
+    const cite = row.cites ? ` data-cite="${row.cites.join(" ")}" style="--c:${colorOf(active.data.regions[row.cites[0]].label)}"` : "";
+    const badges = ids.map(id => `<span class="badge" data-go="${id}" style="--c:${colorOf(active.data.regions[id].label)}">${num(id)}</span>`).join("");
+    return `<div class="ln${row.cites ? " on" : ""}"${c}${cite}><span class="no">${n}</span><span class="badges">${badges}</span><span class="tx">${row.html ?? esc(row.text)}</span></div>`;
+  }).join("") + `</div>`;
+}
+function wireBadges(root){
+  root.querySelectorAll(".badge").forEach(b => {
+    const id = +b.dataset.go;
+    b.onclick = e => { e.stopPropagation(); focusRegion(id); };
+    b.onmouseenter = () => hot([id], true); b.onmouseleave = () => hot([id], false);
+  });
+  root.querySelectorAll(".ln[data-r]").forEach(l => {
+    const id = +l.dataset.r;
+    l.onmouseenter = () => hot([id], true);
+    l.onmouseleave = () => hot([id], false);
+  });
+}
+
+function renderOutput(){
+  const out = $("outbody"), d = active;
+  if (!d){ out.innerHTML = `<div class="empty">Upload a document to see its layout, Markdown and extracted fields.</div>`; return; }
+  if (d.status === "error"){ out.innerHTML = `<div class="err">${esc(d.error)}</div>`; return; }
+  if (!d.data?.regions.length){ out.innerHTML = `<div class="empty">Detecting layout regions…</div>`; return; }
+  const regs = d.data.regions, multi = d.data.pages.length > 1;
+
+  if (mode === "markdown"){
+    const rows = []; let lastPage = null;
+    regs.forEach(r => {
+      if (multi && r.page !== lastPage){ rows.push({sep:`Page ${r.page}`}); lastPage = r.page; }
+      (r.markdown || "").split("\n").forEach((t, i) => rows.push({text:t, r:r.id, first:i === 0}));
+      rows.push({text:"", r:r.id});
+    });
+    out.innerHTML = linesHTML(rows); wireBadges(out); return;
+  }
+  if (mode === "preview"){
+    let html = "", lastPage = null;
+    regs.forEach(r => {
+      if (multi && r.page !== lastPage){ html += `<div class="pgsep">Page ${r.page}</div>`; lastPage = r.page; }
+      html += `<div class="blk" data-r="${r.id}" style="--c:${colorOf(r.label)}">${marked.parse(r.markdown || "")}</div>`;
+    });
+    out.innerHTML = `<div class="preview">${html}</div>`;
+    out.querySelectorAll(".blk").forEach(el => { const id = +el.dataset.r;
+      el.onmouseenter = () => hot([id], true);
+      el.onmouseleave = () => hot([id], false); });
+    return;
+  }
+  if (mode === "json"){
+    const rows = [{text:"["}];
+    regs.forEach((r, i) => {
+      const obj = JSON.stringify({id:num(r.id), page:r.page, type:r.label, bbox:r.bbox, markdown:r.markdown}, null, 2)
+        .split("\n").map(l => "  " + l);
+      obj[obj.length-1] += i < regs.length - 1 ? "," : "";
+      obj.forEach((t, k) => rows.push({text:t, html:hl(t), r:r.id, first:k === 0}));
+    });
+    rows.push({text:"]"});
+    out.innerHTML = linesHTML(rows); wireBadges(out); return;
+  }
+  renderExtract(out, d);
+}
+const hl = t => esc(t).replace(/(&quot;[^&]*?&quot;)(\s*:)/g, '<span class="k">$1</span>$2')
+  .replace(/:\s(&quot;.*?&quot;)/g, ': <span class="s">$1</span>').replace(/:\s(-?\d[\d.]*)/g, ': <span class="num">$1</span>');
+
+/* JSON pretty-printer that remembers each leaf's path, so lines can carry citations */
+function jsonRows(value, cites){
+  const rows = [];
+  const walk = (v, path, indent, key, last) => {
+    const pad = "  ".repeat(indent), k = key !== null ? `"${key}": ` : "", comma = last ? "" : ",";
+    if (v && typeof v === "object"){
+      const arr = Array.isArray(v), entries = arr ? v.map((x, i) => [i, x]) : Object.entries(v);
+      if (!entries.length){ rows.push({text:`${pad}${k}${arr ? "[]" : "{}"}${comma}`}); return; }
+      rows.push({text:`${pad}${k}${arr ? "[" : "{"}`});
+      entries.forEach(([kk, x], i) => walk(x, arr ? `${path}[${kk}]` : (path ? `${path}.${kk}` : kk), indent + 1, arr ? null : kk, i === entries.length - 1));
+      rows.push({text:`${pad}${arr ? "]" : "}"}${comma}`});
+    } else {
+      const ids = cites[path];
+      rows.push({text:`${pad}${k}${JSON.stringify(v)}${comma}`, cites: ids && ids.length ? ids : undefined});
+    }
+  };
+  walk(value, "", 0, null, true);
+  return rows.map(r => ({...r, html: hl(r.text)}));
+}
+
+function renderExtract(out, d){
+  const p = PRESETS[d.preset];
+  out.innerHTML = `
+    <div class="xform">
+      <div class="row"><span class="lbl">Schema</span>
+        <select id="preset">${Object.entries(PRESETS).map(([k,v]) => `<option value="${k}" ${k===d.preset?"selected":""}>${v.label}</option>`).join("")}</select>
+        <span style="flex:1"></span><button class="btn primary" id="run">Extract fields</button></div>
+      <details ${d.preset === "custom" ? "open" : ""}><summary class="lbl">Edit schema and instructions</summary>
+        <textarea id="schema" rows="12" spellcheck="false">${esc(d.schemaText ?? JSON.stringify(p.schema, null, 2))}</textarea>
+        <textarea id="instr" rows="3" spellcheck="false" placeholder="Instructions (optional)">${esc(d.instrText ?? p.instructions)}</textarea>
+      </details>
+    </div>
+    <div class="xhead"><span>JSON output</span><span id="xmeta"></span></div>
+    <div id="xout">${d.x ? "" : `<div class="empty">Pick a schema and extract. Every value links back to the region it came from.</div>`}</div>`;
+  $("preset").onchange = e => { d.preset = e.target.value; d.schemaText = d.instrText = null; renderExtract(out, d); };
+  $("schema").oninput = e => d.schemaText = e.target.value;
+  $("instr").oninput = e => d.instrText = e.target.value;
+  if (d.x) showExtract(d);
+  $("run").onclick = async () => {
+    let schema; try { schema = JSON.parse($("schema").value); } catch(e){ $("xout").innerHTML = `<div class="err">Schema is not valid JSON: ${esc(e.message)}</div>`; return; }
+    $("run").disabled = true; $("xout").innerHTML = `<div class="empty">Extracting with the local model…</div>`;
+    const fd = new FormData(); fd.append("file", d.file); fd.append("schema", JSON.stringify(schema)); fd.append("instructions", $("instr").value);
+    try{
+      const r = await fetch("/extract", {method:"POST", body:fd}); const j = await r.json();
+      if (!r.ok) throw new Error(j.detail || r.statusText);
+      d.x = j; if (active === d && mode === "extract") showExtract(d);
+    }catch(e){ if (active === d && mode === "extract") $("xout").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+    if ($("run")) $("run").disabled = false;
+  };
+}
+function showExtract(d){
+  const leaves = jsonRows(d.x.data, d.x.citations || {});
+  const total = leaves.filter(r => /:\s|^\s+["\d-]/.test(r.text) && !/[\[{]$/.test(r.text)).length;
+  const cited = leaves.filter(r => r.cites).length;
+  $("xmeta").textContent = `${cited} of ${total} values cited · ${d.x.seconds}s${d.x.truncated ? " · truncated" : ""}`;
+  $("xout").innerHTML = linesHTML(leaves); wireBadges($("xout"));
+  $("xout").querySelectorAll(".ln[data-cite]").forEach(l => {
+    const ids = l.dataset.cite.split(" ").map(Number), line = l.querySelector(".no").textContent;
+    l.onmouseenter = () => { metaFor(ids[0], line, l.querySelector(".tx").textContent); hot(ids, true); };
+    l.onmouseleave = () => { $("meta").style.display = "none"; hot(ids, false); };
+    l.onclick = () => focusRegion(ids[0]);
+  });
+}
+function metaFor(id, line, text){
+  const r = active.data.regions[id], val = text.replace(/^[^:]*:\s*/, "").replace(/,$/, "");
+  $("meta").innerHTML = `<div class="h">Source of this value</div>
+    <div><span>Value</span>${esc(val)}</div><div><span>Page</span>${r.page}</div>
+    <div><span>Region</span>${num(id)} · ${typeOf(r.label)[1]}</div><div><span>JSON line</span>${line}</div>`;
+  $("meta").style.display = "block";
+}
+
+fetch("/health").then(r => r.json()).then(h => {
+  const o = h.ollama || {};
+  if (!o.ok) return setPill($("models"), "bad", "Ollama offline");
+  if (!o.model_ready) return setPill($("models"), "bad", `${h.model} not pulled`);
+  setPill($("models"), "ok", o.vision_ready ? `${h.model} · charts on` : `${h.model} · charts off`);
+  $("models").title = `Text model: ${h.model}\nVision model: ${o.vision_model}${o.vision_ready ? "" : " (not pulled)"}`;
+}).catch(() => setPill($("models"), "bad", "Service offline"));
+</script>
+</body>
+</html>

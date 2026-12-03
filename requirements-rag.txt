@@ -1,0 +1,6 @@
+# Optional: ask questions across many documents (ask_docs.py)
+-r requirements.txt
+llama-index-core>=0.14
+llama-index-llms-ollama>=0.12
+llama-index-embeddings-ollama>=0.11
+llama-index-readers-docling>=0.6
